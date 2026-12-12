@@ -4,6 +4,7 @@ import { prisma } from '../db.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { borrarDeDisco } from '../lib/almacenamiento.js'
 import { noEncontrado } from '../lib/errores.js'
+import { archivosEnDisco } from '../lib/procesamiento.js'
 import { esquemaId, esquemaNombre } from '../lib/nombres.js'
 import { autenticar, usuarioActual } from '../middlewares/autenticar.js'
 import { formatoArchivo } from './archivos.js'
@@ -60,7 +61,14 @@ rutasCarpetas.get('/explorar', async (req, res) => {
     const archivos = await prisma.archivo.findMany({
       where: {
         propietarioId: usuario.id,
-        ...(q ? { nombreOriginal: { contains: q, mode: 'insensitive' } } : {}),
+        ...(q
+          ? {
+              OR: [
+                { nombreOriginal: { contains: q, mode: 'insensitive' } },
+                { textoExtraido: { contains: q, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
         ...(tipo ? { tipoMime: filtroTipo[tipo] } : {}),
       },
       orderBy: { creadoEn: 'desc' },
@@ -135,11 +143,11 @@ rutasCarpetas.delete('/:id', async (req, res) => {
 
   const archivos = await prisma.archivo.findMany({
     where: { carpetaId: { in: idsCarpetas } },
-    select: { nombreAlmacenado: true },
+    select: { nombreAlmacenado: true, miniatura: true, optimizada: true },
   })
 
   await prisma.carpeta.delete({ where: { id } })
-  await borrarDeDisco(archivos.map((archivo) => archivo.nombreAlmacenado))
+  await borrarDeDisco(archivos.flatMap(archivosEnDisco))
 
   res.json({ eliminadas: idsCarpetas.length, archivosEliminados: archivos.length })
 })

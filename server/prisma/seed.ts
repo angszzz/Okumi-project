@@ -19,8 +19,17 @@ trailer << /Root 1 0 R >>
 
 async function crearArchivo(propietarioId: string, carpetaId: string | null, nombre: string, tipoMime: string, contenido: Buffer) {
   const nombreAlmacenado = await guardarEnDisco(contenido)
+  const necesitaProceso = tipoMime.startsWith('image/') || tipoMime === 'application/pdf'
   await prisma.archivo.create({
-    data: { nombreOriginal: nombre, nombreAlmacenado, tipoMime, tamanoBytes: contenido.length, propietarioId, carpetaId },
+    data: {
+      nombreOriginal: nombre,
+      nombreAlmacenado,
+      tipoMime,
+      tamanoBytes: contenido.length,
+      estado: necesitaProceso ? 'EN_COLA' : 'LISTO',
+      propietarioId,
+      carpetaId,
+    },
   })
 }
 

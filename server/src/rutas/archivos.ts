@@ -10,6 +10,8 @@ import { obtenerArchivoAccesible, obtenerArchivoPropio, tiposConVista, verificar
 import { borrarDeDisco, guardarEnDisco, rutaEnDisco } from '../lib/almacenamiento.js'
 import { ErrorHttp, noEncontrado } from '../lib/errores.js'
 import { esquemaId, esquemaNombre, limpiarNombreArchivo } from '../lib/nombres.js'
+import { encolarProcesamiento } from '../lib/cola.js'
+import { archivosEnDisco, necesitaProceso } from '../lib/procesamiento.js'
 import { detectarTipoReal } from '../lib/tipos-archivo.js'
 import { calcularUso } from '../lib/uso.js'
 import { autenticar, usuarioActual } from '../middlewares/autenticar.js'
@@ -23,12 +25,16 @@ const recibirArchivo = multer({
   limits: { fileSize: config.maxTamanoBytes, files: 1 },
 })
 
-export const formatoArchivo = (archivo: Archivo) => ({
+export const formatoArchivo = (archivo: Omit<Archivo, 'textoExtraido'>) => ({
   id: archivo.id,
   nombre: archivo.nombreOriginal,
   tipoMime: archivo.tipoMime,
   tamanoBytes: archivo.tamanoBytes,
   estado: archivo.estado,
+  errorProceso: archivo.errorProceso,
+  tieneMiniatura: archivo.miniatura !== null,
+  tamanoOptimizado: archivo.tamanoOptimizado,
+  tieneTexto: archivo.tipoMime === 'application/pdf' && archivo.estado === 'LISTO',
   carpetaId: archivo.carpetaId,
   creadoEn: archivo.creadoEn,
   actualizadoEn: archivo.actualizadoEn,
@@ -63,10 +69,14 @@ rutasArchivos.post('/', recibirArchivo.single('archivo'), async (req, res) => {
         nombreAlmacenado,
         tipoMime,
         tamanoBytes: req.file.size,
+        estado: necesitaProceso(tipoMime) ? 'EN_COLA' : 'LISTO',
         propietarioId: usuario.id,
         carpetaId: carpetaId ?? null,
       },
     })
+    if (necesitaProceso(tipoMime)) {
+      await encolarProcesamiento(archivo.id).catch((error: Error) => console.error('No se pudo encolar:', error.message))
+    }
     res.status(201).json(formatoArchivo(archivo))
   } catch (error) {
     await borrarDeDisco([nombreAlmacenado])
@@ -125,9 +135,51 @@ rutasArchivos.delete('/:id', async (req, res) => {
   const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
 
   await prisma.archivo.delete({ where: { id: archivo.id } })
-  await borrarDeDisco([archivo.nombreAlmacenado])
+  await borrarDeDisco(archivosEnDisco(archivo))
 
   res.status(204).end()
+})
+
+rutasArchivos.get('/:id/miniatura', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoAccesible(esquemaId.parse(req.params.id), usuario.id)
+  if (!archivo.miniatura) throw new ErrorHttp(404, 'Este archivo no tiene miniatura')
+  await verificarEnDisco(archivo.miniatura)
+
+  res.sendFile(rutaEnDisco(archivo.miniatura), {
+    headers: { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600' },
+  })
+})
+
+rutasArchivos.get('/:id/optimizada', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoAccesible(esquemaId.parse(req.params.id), usuario.id)
+  if (!archivo.optimizada) throw new ErrorHttp(404, 'Este archivo no tiene versión optimizada')
+  await verificarEnDisco(archivo.optimizada)
+
+  const nombreBase = path.parse(archivo.nombreOriginal).name
+  res.download(rutaEnDisco(archivo.optimizada), `${nombreBase}-optimizada.webp`, {
+    headers: { 'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff' },
+  })
+})
+
+rutasArchivos.get('/:id/texto', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const { id } = await obtenerArchivoAccesible(esquemaId.parse(req.params.id), usuario.id)
+  const archivo = await prisma.archivo.findUniqueOrThrow({ where: { id }, select: { textoExtraido: true, estado: true } })
+  if (archivo.estado !== 'LISTO') throw new ErrorHttp(409, 'El archivo todavía se está procesando')
+  res.json({ texto: archivo.textoExtraido ?? '' })
+})
+
+rutasArchivos.post('/:id/reprocesar', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
+  if (!necesitaProceso(archivo.tipoMime)) throw new ErrorHttp(400, 'Este tipo de archivo no necesita procesamiento')
+  if (archivo.estado === 'EN_COLA' || archivo.estado === 'PROCESANDO') throw new ErrorHttp(409, 'El archivo ya está en proceso')
+
+  await encolarProcesamiento(archivo.id)
+  const actualizado = await prisma.archivo.findUniqueOrThrow({ where: { id: archivo.id } })
+  res.json(formatoArchivo(actualizado))
 })
 
 const formatoEnlace = (enlace: { id: string; token: string; expiraEn: Date; descargas: number; creadoEn: Date }) => ({

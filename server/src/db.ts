@@ -4,4 +4,7 @@ import { config } from './config.js'
 
 const adaptador = new PrismaPg({ connectionString: config.DATABASE_URL })
 
-export const prisma = new PrismaClient({ adapter: adaptador })
+export const prisma = new PrismaClient({
+  adapter: adaptador,
+  omit: { archivo: { textoExtraido: true } },
+})

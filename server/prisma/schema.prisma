@@ -58,6 +58,11 @@ model Archivo {
   tipoMime         String        @map("tipo_mime") @db.VarChar(120)
   tamanoBytes      Int           @map("tamano_bytes")
   estado           EstadoArchivo @default(LISTO)
+  errorProceso     String?       @map("error_proceso") @db.VarChar(255)
+  miniatura        String?       @db.VarChar(100)
+  optimizada       String?       @db.VarChar(100)
+  tamanoOptimizado Int?          @map("tamano_optimizado_bytes")
+  textoExtraido    String?       @map("texto_extraido")
   propietarioId    String        @map("propietario_id") @db.Uuid
   carpetaId        String?       @map("carpeta_id") @db.Uuid
   creadoEn         DateTime      @default(now()) @map("creado_en")

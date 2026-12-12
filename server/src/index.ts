@@ -2,6 +2,7 @@ import { app } from './app.js'
 import { config } from './config.js'
 import { prisma } from './db.js'
 import { prepararCarpetaSubidas } from './lib/almacenamiento.js'
+import { detenerCola, iniciarCola } from './lib/cola.js'
 
 async function iniciar() {
   await prepararCarpetaSubidas()
@@ -14,9 +15,20 @@ async function iniciar() {
     process.exit(1)
   }
 
-  app.listen(config.PORT, () => {
+  await iniciarCola()
+
+  const servidor = app.listen(config.PORT, () => {
     console.log(`API escuchando en http://localhost:${config.PORT}`)
   })
+
+  const apagar = async () => {
+    servidor.close()
+    await detenerCola().catch(() => undefined)
+    await prisma.$disconnect()
+    process.exit(0)
+  }
+  process.once('SIGINT', apagar)
+  process.once('SIGTERM', apagar)
 }
 
 iniciar()
