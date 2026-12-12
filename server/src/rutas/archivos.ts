@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Router } from 'express'
 import multer from 'multer'
@@ -36,6 +37,14 @@ async function obtenerArchivoPropio(archivoId: string, usuarioId: string) {
   const archivo = await prisma.archivo.findFirst({ where: { id: archivoId, propietarioId: usuarioId } })
   if (!archivo) throw noEncontrado('El archivo')
   return archivo
+}
+
+async function verificarEnDisco(nombreAlmacenado: string) {
+  try {
+    await fs.access(rutaEnDisco(nombreAlmacenado))
+  } catch {
+    throw new ErrorHttp(410, 'El contenido de este archivo ya no está disponible en el servidor')
+  }
 }
 
 const esquemaSubida = z.object({
@@ -87,6 +96,7 @@ rutasArchivos.get('/:id', async (req, res) => {
 rutasArchivos.get('/:id/descarga', async (req, res) => {
   const usuario = usuarioActual(req)
   const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
+  await verificarEnDisco(archivo.nombreAlmacenado)
   res.download(rutaEnDisco(archivo.nombreAlmacenado), archivo.nombreOriginal, {
     headers: { 'Content-Type': archivo.tipoMime, 'X-Content-Type-Options': 'nosniff' },
   })
@@ -98,6 +108,7 @@ rutasArchivos.get('/:id/vista', async (req, res) => {
   const usuario = usuarioActual(req)
   const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
   if (!tiposConVista.test(archivo.tipoMime)) throw new ErrorHttp(415, 'Este tipo de archivo no tiene vista previa')
+  await verificarEnDisco(archivo.nombreAlmacenado)
 
   res.sendFile(rutaEnDisco(archivo.nombreAlmacenado), {
     headers: {
