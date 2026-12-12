@@ -7,12 +7,13 @@ import { Miniatura } from '../componentes/explorador/Miniatura'
 import { PanelSubidas } from '../componentes/explorador/PanelSubidas'
 import type { Subida } from '../componentes/explorador/PanelSubidas'
 import { DialogoCompartir } from '../componentes/explorador/DialogoCompartir'
+import { EstadoProceso } from '../componentes/explorador/EstadoProceso'
 import { VistaPrevia } from '../componentes/explorador/VistaPrevia'
 import {
   IconoBasura, IconoBuscar, IconoCarpeta, IconoCasa, IconoCompartir, IconoDescargar, IconoFlecha, IconoLapiz, IconoMas, IconoSubir,
 } from '../componentes/Iconos'
 import { useAuth } from '../contexto/AuthContext'
-import { descargarArchivo, solicitar, subirArchivo } from '../lib/api'
+import { descargarArchivo, estaProcesando, solicitar, subirArchivo } from '../lib/api'
 import type { Archivo, Carpeta, ContenidoCarpeta } from '../lib/api'
 import { formatearBytes, formatearFecha, tieneVistaPrevia, validarNombre } from '../lib/formato'
 
@@ -74,6 +75,22 @@ export function Explorador() {
     setCargando(true)
     cargar()
   }, [cargar])
+
+  const hayPendientes = contenido?.archivos.some(estaProcesando) ?? false
+  useEffect(() => {
+    if (!hayPendientes) return
+    const intervalo = setInterval(cargar, 2000)
+    return () => clearInterval(intervalo)
+  }, [hayPendientes, cargar])
+
+  const reprocesar = async (archivo: Archivo) => {
+    try {
+      await solicitar(`/archivos/${archivo.id}/reprocesar`, { method: 'POST' })
+      await cargar()
+    } catch (excepcion) {
+      avisar('error', excepcion instanceof Error ? excepcion.message : 'No se pudo reintentar')
+    }
+  }
 
   useEffect(() => {
     const temporizador = setTimeout(() => setBusquedaAplicada(busqueda.trim()), 300)
@@ -276,7 +293,10 @@ export function Explorador() {
                   <button onClick={() => abrirArchivo(archivo)} className="flex min-w-0 items-center gap-3 text-left">
                     <Miniatura archivo={archivo} />
                     <span className="min-w-0">
-                      <span className="block truncate">{archivo.nombre}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="truncate">{archivo.nombre}</span>
+                        <EstadoProceso archivo={archivo} />
+                      </span>
                       <span className="block text-xs text-slate-500 md:hidden">
                         {formatearBytes(archivo.tamanoBytes)} · {formatearFecha(archivo.actualizadoEn)}
                       </span>
@@ -285,6 +305,9 @@ export function Explorador() {
                   <span className="hidden text-sm text-slate-400 md:block">{formatearBytes(archivo.tamanoBytes)}</span>
                   <span className="hidden text-sm text-slate-400 md:block">{formatearFecha(archivo.actualizadoEn)}</span>
                   <div className="flex justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+                    {archivo.estado === 'ERROR' && (
+                      <button className="rounded-lg px-2 text-xs text-red-300 hover:bg-slate-800" onClick={() => reprocesar(archivo)}>Reintentar</button>
+                    )}
                     <button className="boton-icono" title="Descargar" aria-label={`Descargar ${archivo.nombre}`}
                       onClick={() => descargarArchivo(archivo).catch((e: Error) => avisar('error', e.message))}><IconoDescargar className="size-4" /></button>
                     <button className="boton-icono" title="Compartir" aria-label={`Compartir ${archivo.nombre}`}

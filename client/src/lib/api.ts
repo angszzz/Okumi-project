@@ -12,6 +12,10 @@ export type Archivo = {
   tipoMime: string
   tamanoBytes: number
   estado: EstadoArchivo
+  errorProceso: string | null
+  tieneMiniatura: boolean
+  tamanoOptimizado: number | null
+  tieneTexto: boolean
   carpetaId: string | null
   creadoEn: string
   actualizadoEn: string
@@ -116,12 +120,12 @@ export function subirArchivo(archivo: File, carpetaId: string | null, alProgresa
   })
 }
 
-export async function descargarArchivo(archivo: Archivo) {
-  const blob = await obtenerBlob(`/archivos/${archivo.id}/descarga`)
+export async function descargarArchivo(archivo: Archivo, variante: 'descarga' | 'optimizada' = 'descarga') {
+  const blob = await obtenerBlob(`/archivos/${archivo.id}/${variante}`)
   const url = URL.createObjectURL(blob)
   const enlace = document.createElement('a')
   enlace.href = url
-  enlace.download = archivo.nombre
+  enlace.download = variante === 'optimizada' ? `${archivo.nombre.replace(/\.[^.]+$/, '')}-optimizada.webp` : archivo.nombre
   document.body.append(enlace)
   enlace.click()
   enlace.remove()
@@ -142,3 +146,5 @@ export type ArchivoPublico = {
 }
 
 export const urlEnlacePublico = (token: string) => `${window.location.origin}/e/${token}`
+
+export const estaProcesando = (archivo: Archivo) => archivo.estado === 'EN_COLA' || archivo.estado === 'PROCESANDO'

@@ -5,13 +5,17 @@ import { IconoTipo } from './IconoTipo'
 
 export function Miniatura({ archivo }: { archivo: Archivo }) {
   const [url, setUrl] = useState<string | null>(null)
-  const esImagen = archivo.tipoMime.startsWith('image/')
+  const ruta = archivo.tieneMiniatura
+    ? `/archivos/${archivo.id}/miniatura`
+    : archivo.tipoMime.startsWith('image/') && archivo.estado !== 'EN_COLA' && archivo.estado !== 'PROCESANDO'
+      ? `/archivos/${archivo.id}/vista`
+      : null
 
   useEffect(() => {
-    if (!esImagen) return
+    if (!ruta) return
     let urlCreada: string | null = null
     let activo = true
-    obtenerBlob(`/archivos/${archivo.id}/vista`)
+    obtenerBlob(ruta)
       .then((blob) => {
         if (!activo) return
         urlCreada = URL.createObjectURL(blob)
@@ -22,8 +26,8 @@ export function Miniatura({ archivo }: { archivo: Archivo }) {
       activo = false
       if (urlCreada) URL.revokeObjectURL(urlCreada)
     }
-  }, [archivo.id, archivo.actualizadoEn, esImagen])
+  }, [ruta, archivo.actualizadoEn])
 
-  if (!esImagen || !url) return <IconoTipo mime={archivo.tipoMime} />
+  if (!ruta || !url) return <IconoTipo mime={archivo.tipoMime} />
   return <img src={url} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
 }
