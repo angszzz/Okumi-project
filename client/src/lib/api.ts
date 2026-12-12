@@ -16,6 +16,7 @@ export type Archivo = {
   tieneMiniatura: boolean
   tamanoOptimizado: number | null
   tieneTexto: boolean
+  etiquetas: string[]
   carpetaId: string | null
   creadoEn: string
   actualizadoEn: string
@@ -148,3 +149,25 @@ export type ArchivoPublico = {
 export const urlEnlacePublico = (token: string) => `${window.location.origin}/e/${token}`
 
 export const estaProcesando = (archivo: Archivo) => archivo.estado === 'EN_COLA' || archivo.estado === 'PROCESANDO'
+
+export type EtiquetaResumen = { nombre: string; total: number }
+export type CarpetaPlana = { id: string; ruta: string }
+export type RegistroDescarga = { id: string; fecha: string; publica: boolean; usuario: { nombre: string; correo: string } | null }
+export type ResumenAdmin = {
+  usuarios: number
+  archivos: number
+  almacenamientoBytes: number
+  enlacesVigentes: number
+  compartidos: number
+  descargas: number
+  porEstado: Partial<Record<EstadoArchivo, number>>
+}
+export type UsuarioAdmin = Usuario & { cuotaBytes: number; creadoEn: string; archivos: number; usadoBytes: number }
+export type RegistroAuditoria = {
+  id: string
+  accion: string
+  detalle: string | null
+  ip: string | null
+  fecha: string
+  usuario: { nombre: string; correo: string } | null
+}

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { solicitar, urlEnlacePublico } from '../../lib/api'
-import type { AccesoArchivo, Archivo } from '../../lib/api'
-import { formatearFecha, tiempoRestante } from '../../lib/formato'
+import type { AccesoArchivo, Archivo, RegistroDescarga } from '../../lib/api'
+import { formatearFecha, formatearFechaHora, tiempoRestante } from '../../lib/formato'
 import { Dialogo } from '../Dialogo'
-import { IconoBasura, IconoCopiar, IconoEnlace, IconoUsuarios } from '../Iconos'
+import { IconoBasura, IconoCopiar, IconoDescargar, IconoEnlace, IconoUsuarios } from '../Iconos'
 
 const duraciones = [
   { horas: 1, texto: '1 hora' },
@@ -17,6 +17,7 @@ const formatoCorreo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function DialogoCompartir({ archivo, alCerrar }: { archivo: Archivo; alCerrar: () => void }) {
   const [acceso, setAcceso] = useState<AccesoArchivo | null>(null)
+  const [historial, setHistorial] = useState<RegistroDescarga[]>([])
   const [correo, setCorreo] = useState('')
   const [duracion, setDuracion] = useState(24)
   const [error, setError] = useState<string | null>(null)
@@ -28,6 +29,7 @@ export function DialogoCompartir({ archivo, alCerrar }: { archivo: Archivo; alCe
     solicitar<AccesoArchivo>(`${base}/compartir`)
       .then(setAcceso)
       .catch((excepcion: Error) => setError(excepcion.message))
+    solicitar<RegistroDescarga[]>(`${base}/historial`).then(setHistorial).catch(() => setHistorial([]))
   }, [base])
 
   const ejecutar = async (accion: () => Promise<AccesoArchivo>) => {
@@ -154,6 +156,26 @@ export function DialogoCompartir({ archivo, alCerrar }: { archivo: Archivo; alCe
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="mt-6 border-t border-slate-800 pt-5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+          <IconoDescargar className="size-4" /> Historial de descargas
+        </h3>
+        {historial.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-500">Nadie ha descargado este archivo todavía.</p>
+        ) : (
+          <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-sm">
+            {historial.map((registro) => (
+              <li key={registro.id} className="flex justify-between gap-3 px-2 py-1">
+                <span className="truncate text-slate-300">
+                  {registro.publica ? 'Alguien con el enlace público' : (registro.usuario?.nombre ?? 'Usuario eliminado')}
+                </span>
+                <span className="shrink-0 text-slate-500">{formatearFechaHora(registro.fecha)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </Dialogo>
   )

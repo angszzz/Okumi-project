@@ -7,14 +7,17 @@ import { Miniatura } from '../componentes/explorador/Miniatura'
 import { PanelSubidas } from '../componentes/explorador/PanelSubidas'
 import type { Subida } from '../componentes/explorador/PanelSubidas'
 import { DialogoCompartir } from '../componentes/explorador/DialogoCompartir'
+import { DialogoEtiquetas } from '../componentes/explorador/DialogoEtiquetas'
+import { DialogoMover } from '../componentes/explorador/DialogoMover'
+import { MenuAcciones } from '../componentes/MenuAcciones'
 import { EstadoProceso } from '../componentes/explorador/EstadoProceso'
 import { VistaPrevia } from '../componentes/explorador/VistaPrevia'
 import {
-  IconoBasura, IconoBuscar, IconoCarpeta, IconoCasa, IconoCompartir, IconoDescargar, IconoFlecha, IconoLapiz, IconoMas, IconoSubir,
+  IconoBasura, IconoBuscar, IconoCarpeta, IconoCasa, IconoCompartir, IconoDescargar, IconoEtiqueta, IconoFlecha, IconoLapiz, IconoMas, IconoMover, IconoSubir,
 } from '../componentes/Iconos'
 import { useAuth } from '../contexto/AuthContext'
 import { descargarArchivo, estaProcesando, solicitar, subirArchivo } from '../lib/api'
-import type { Archivo, Carpeta, ContenidoCarpeta } from '../lib/api'
+import type { Archivo, Carpeta, ContenidoCarpeta, EtiquetaResumen } from '../lib/api'
 import { formatearBytes, formatearFecha, tieneVistaPrevia, validarNombre } from '../lib/formato'
 
 type Accion =
@@ -25,6 +28,8 @@ type Accion =
   | { tipo: 'eliminar-archivo'; archivo: Archivo }
   | { tipo: 'vista'; archivo: Archivo }
   | { tipo: 'compartir'; archivo: Archivo }
+  | { tipo: 'etiquetas'; archivo: Archivo }
+  | { tipo: 'mover'; archivo: Archivo }
 
 type Aviso = { tipo: 'exito' | 'error'; texto: string }
 
@@ -48,6 +53,8 @@ export function Explorador() {
   const [busqueda, setBusqueda] = useState('')
   const [busquedaAplicada, setBusquedaAplicada] = useState('')
   const [filtroTipo, setFiltroTipo] = useState('')
+  const [filtroEtiqueta, setFiltroEtiqueta] = useState('')
+  const [etiquetas, setEtiquetas] = useState<EtiquetaResumen[]>([])
   const [accion, setAccion] = useState<Accion | null>(null)
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [subidas, setSubidas] = useState<Subida[]>([])
@@ -59,7 +66,8 @@ export function Explorador() {
     const parametros = new URLSearchParams()
     if (busquedaAplicada) parametros.set('q', busquedaAplicada)
     if (filtroTipo) parametros.set('tipo', filtroTipo)
-    if (!busquedaAplicada && !filtroTipo && carpetaId) parametros.set('carpetaId', carpetaId)
+    if (filtroEtiqueta) parametros.set('etiqueta', filtroEtiqueta)
+    if (!busquedaAplicada && !filtroTipo && !filtroEtiqueta && carpetaId) parametros.set('carpetaId', carpetaId)
 
     try {
       setErrorCarga(null)
@@ -69,7 +77,13 @@ export function Explorador() {
     } finally {
       setCargando(false)
     }
-  }, [carpetaId, busquedaAplicada, filtroTipo])
+  }, [carpetaId, busquedaAplicada, filtroTipo, filtroEtiqueta])
+
+  const cargarEtiquetas = useCallback(() => {
+    solicitar<EtiquetaResumen[]>('/archivos/etiquetas').then(setEtiquetas).catch(() => setEtiquetas([]))
+  }, [])
+
+  useEffect(cargarEtiquetas, [cargarEtiquetas])
 
   useEffect(() => {
     setCargando(true)
@@ -152,9 +166,10 @@ export function Explorador() {
     setBusqueda('')
     setBusquedaAplicada('')
     setFiltroTipo('')
+    setFiltroEtiqueta('')
   }
 
-  const enBusqueda = Boolean(busquedaAplicada || filtroTipo)
+  const enBusqueda = Boolean(busquedaAplicada || filtroTipo || filtroEtiqueta)
   const vacio = contenido && contenido.subcarpetas.length === 0 && contenido.archivos.length === 0
 
   return (
@@ -195,6 +210,17 @@ export function Explorador() {
             >
               {filtrosTipo.map((filtro) => <option key={filtro.valor} value={filtro.valor}>{filtro.texto}</option>)}
             </select>
+            {(etiquetas.length > 0 || filtroEtiqueta) && (
+              <select
+                value={filtroEtiqueta}
+                onChange={(evento) => setFiltroEtiqueta(evento.target.value)}
+                aria-label="Filtrar por etiqueta"
+                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 outline-none focus:border-sky-500"
+              >
+                <option value="">Todas las etiquetas</option>
+                {etiquetas.map((etiqueta) => <option key={etiqueta.nombre} value={etiqueta.nombre}>#{etiqueta.nombre} ({etiqueta.total})</option>)}
+              </select>
+            )}
           </div>
           <div className="flex gap-2">
             <button className="boton-secundario flex-1 lg:flex-none" onClick={() => setAccion({ tipo: 'nueva-carpeta' })} disabled={enBusqueda}>
@@ -219,7 +245,9 @@ export function Explorador() {
         <nav className="mt-6 flex flex-wrap items-center gap-1 text-sm" aria-label="Ruta">
           {enBusqueda ? (
             <>
-              <span className="text-slate-300">Resultados de búsqueda</span>
+              <span className="text-slate-300">
+                Resultados de búsqueda{filtroEtiqueta && <> con la etiqueta <span className="text-sky-300">#{filtroEtiqueta}</span></>}
+              </span>
               <button onClick={limpiarBusqueda} className="ml-2 text-sky-400 hover:text-sky-300">Limpiar</button>
             </>
           ) : (
@@ -271,7 +299,7 @@ export function Explorador() {
           {!errorCarga && contenido && (
             <ul className={`divide-y divide-slate-800 transition-opacity ${cargando ? 'opacity-60' : ''}`}>
               {contenido.subcarpetas.map((carpeta) => (
-                <li key={carpeta.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_10rem]">
+                <li key={carpeta.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_9rem]">
                   <button onClick={() => navegar(`/carpeta/${carpeta.id}`)} className="flex min-w-0 items-center gap-3 text-left">
                     <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
                       <IconoCarpeta className="size-5" />
@@ -289,7 +317,7 @@ export function Explorador() {
                 </li>
               ))}
               {contenido.archivos.map((archivo) => (
-                <li key={archivo.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_10rem]">
+                <li key={archivo.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_9rem]">
                   <button onClick={() => abrirArchivo(archivo)} className="flex min-w-0 items-center gap-3 text-left">
                     <Miniatura archivo={archivo} />
                     <span className="min-w-0">
@@ -297,6 +325,22 @@ export function Explorador() {
                         <span className="truncate">{archivo.nombre}</span>
                         <EstadoProceso archivo={archivo} />
                       </span>
+                      {archivo.etiquetas.length > 0 && (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {archivo.etiquetas.map((etiqueta) => (
+                            <span
+                              key={etiqueta}
+                              onClick={(evento) => {
+                                evento.stopPropagation()
+                                setFiltroEtiqueta(etiqueta)
+                              }}
+                              className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300 hover:bg-sky-500/20 hover:text-sky-200"
+                            >
+                              #{etiqueta}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       <span className="block text-xs text-slate-500 md:hidden">
                         {formatearBytes(archivo.tamanoBytes)} · {formatearFecha(archivo.actualizadoEn)}
                       </span>
@@ -312,10 +356,15 @@ export function Explorador() {
                       onClick={() => descargarArchivo(archivo).catch((e: Error) => avisar('error', e.message))}><IconoDescargar className="size-4" /></button>
                     <button className="boton-icono" title="Compartir" aria-label={`Compartir ${archivo.nombre}`}
                       onClick={() => setAccion({ tipo: 'compartir', archivo })}><IconoCompartir className="size-4" /></button>
-                    <button className="boton-icono" title="Renombrar" aria-label={`Renombrar ${archivo.nombre}`}
-                      onClick={() => setAccion({ tipo: 'renombrar-archivo', archivo })}><IconoLapiz className="size-4" /></button>
-                    <button className="boton-icono hover:text-red-400" title="Eliminar" aria-label={`Eliminar ${archivo.nombre}`}
-                      onClick={() => setAccion({ tipo: 'eliminar-archivo', archivo })}><IconoBasura className="size-4" /></button>
+                    <MenuAcciones
+                      etiqueta={`Más opciones de ${archivo.nombre}`}
+                      opciones={[
+                        { texto: 'Renombrar', icono: <IconoLapiz className="size-4" />, alElegir: () => setAccion({ tipo: 'renombrar-archivo', archivo }) },
+                        { texto: 'Mover', icono: <IconoMover className="size-4" />, alElegir: () => setAccion({ tipo: 'mover', archivo }) },
+                        { texto: 'Etiquetas', icono: <IconoEtiqueta className="size-4" />, alElegir: () => setAccion({ tipo: 'etiquetas', archivo }) },
+                        { texto: 'Eliminar', icono: <IconoBasura className="size-4" />, alElegir: () => setAccion({ tipo: 'eliminar-archivo', archivo }), peligro: true },
+                      ]}
+                    />
                   </div>
                 </li>
               ))}
@@ -410,12 +459,34 @@ export function Explorador() {
             await solicitar(`/archivos/${accion.archivo.id}`, { method: 'DELETE' })
             avisar('exito', 'Archivo eliminado')
             await actualizarTodo()
+            cargarEtiquetas()
           }}
         />
       )}
 
       {accion?.tipo === 'vista' && <VistaPrevia archivo={accion.archivo} alCerrar={() => setAccion(null)} />}
       {accion?.tipo === 'compartir' && <DialogoCompartir archivo={accion.archivo} alCerrar={() => setAccion(null)} />}
+      {accion?.tipo === 'etiquetas' && (
+        <DialogoEtiquetas
+          archivo={accion.archivo}
+          alCerrar={() => setAccion(null)}
+          alGuardar={() => {
+            avisar('exito', 'Etiquetas guardadas')
+            cargar()
+            cargarEtiquetas()
+          }}
+        />
+      )}
+      {accion?.tipo === 'mover' && (
+        <DialogoMover
+          archivo={accion.archivo}
+          alCerrar={() => setAccion(null)}
+          alMover={(destino) => {
+            avisar('exito', `Movido a ${destino}`)
+            cargar()
+          }}
+        />
+      )}
     </div>
   )
 }

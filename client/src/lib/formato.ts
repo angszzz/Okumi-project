@@ -14,6 +14,10 @@ export function formatearFecha(fecha: string) {
   return new Date(fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+export function formatearFechaHora(fecha: string) {
+  return new Date(fecha).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
 export type TipoVisual = 'imagen' | 'pdf' | 'texto' | 'audio' | 'video' | 'office' | 'zip' | 'otro'
 
 export function tipoVisual(mime: string): TipoVisual {

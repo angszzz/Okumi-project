@@ -41,6 +41,7 @@ export function Encabezado({ alIrInicio }: { alIrInicio?: () => void }) {
       <nav className="mx-auto flex max-w-6xl gap-6 px-4" aria-label="Secciones">
         <NavLink to="/" end className={pestana} onClick={alIrInicio}>Mis archivos</NavLink>
         <NavLink to="/compartidos" className={pestana}>Compartidos conmigo</NavLink>
+        {usuario?.rol === 'ADMIN' && <NavLink to="/admin" className={pestana}>Administración</NavLink>}
       </nav>
     </header>
   )

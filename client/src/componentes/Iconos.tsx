@@ -32,3 +32,7 @@ export const IconoCompartir = (p: PropsIcono) => <Base {...p}><circle cx="18" cy
 export const IconoEnlace = (p: PropsIcono) => <Base {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Base>
 export const IconoCopiar = (p: PropsIcono) => <Base {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></Base>
 export const IconoUsuarios = (p: PropsIcono) => <Base {...p}><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6" /></Base>
+export const IconoEtiqueta = (p: PropsIcono) => <Base {...p}><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></Base>
+export const IconoMover = (p: PropsIcono) => <Base {...p}><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2h8.7A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z" /><path d="M10 13.5h6M13.5 11l2.5 2.5-2.5 2.5" /></Base>
+export const IconoMasOpciones = (p: PropsIcono) => <Base {...p}><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></Base>
+export const IconoEscudo = (p: PropsIcono) => <Base {...p}><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.3 7.5 9.5 4.3-1.2 7.5-5 7.5-9.5V6Z" /></Base>
