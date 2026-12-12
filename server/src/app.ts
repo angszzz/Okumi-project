@@ -4,6 +4,8 @@ import { manejarErrores, rutaNoEncontrada } from './middlewares/manejar-errores.
 import { rutasArchivos } from './rutas/archivos.js'
 import { rutasAuth } from './rutas/auth.js'
 import { rutasCarpetas } from './rutas/carpetas.js'
+import { rutasCompartidos } from './rutas/compartidos.js'
+import { rutasPublico } from './rutas/publico.js'
 
 export const app = express()
 
@@ -18,6 +20,8 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', rutasAuth)
 app.use('/api/carpetas', rutasCarpetas)
 app.use('/api/archivos', rutasArchivos)
+app.use('/api/compartidos', rutasCompartidos)
+app.use('/api/publico', rutasPublico)
 
 app.use(rutaNoEncontrada)
 app.use(manejarErrores)

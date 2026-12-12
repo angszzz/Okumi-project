@@ -30,6 +30,8 @@ model Usuario {
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
   carpetas       Carpeta[]
   archivos       Archivo[]
+  compartidos    Compartido[]
+  enlaces        Enlace[]
 
   @@map("usuario")
 }
@@ -62,7 +64,37 @@ model Archivo {
   actualizadoEn    DateTime      @updatedAt @map("actualizado_en")
   propietario      Usuario       @relation(fields: [propietarioId], references: [id], onDelete: Cascade)
   carpeta          Carpeta?      @relation(fields: [carpetaId], references: [id], onDelete: Cascade)
+  compartidos      Compartido[]
+  enlaces          Enlace[]
 
   @@index([propietarioId, carpetaId])
   @@map("archivo")
+}
+
+model Compartido {
+  id        String   @id @default(uuid()) @db.Uuid
+  archivoId String   @map("archivo_id") @db.Uuid
+  usuarioId String   @map("usuario_id") @db.Uuid
+  creadoEn  DateTime @default(now()) @map("creado_en")
+  archivo   Archivo  @relation(fields: [archivoId], references: [id], onDelete: Cascade)
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([archivoId, usuarioId])
+  @@index([usuarioId])
+  @@map("compartido")
+}
+
+model Enlace {
+  id          String   @id @default(uuid()) @db.Uuid
+  token       String   @unique @db.VarChar(64)
+  archivoId   String   @map("archivo_id") @db.Uuid
+  creadoPorId String   @map("creado_por_id") @db.Uuid
+  expiraEn    DateTime @map("expira_en")
+  descargas   Int      @default(0)
+  creadoEn    DateTime @default(now()) @map("creado_en")
+  archivo     Archivo  @relation(fields: [archivoId], references: [id], onDelete: Cascade)
+  creadoPor   Usuario  @relation(fields: [creadoPorId], references: [id], onDelete: Cascade)
+
+  @@index([archivoId])
+  @@map("enlace")
 }
