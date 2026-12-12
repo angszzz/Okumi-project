@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  USUARIO
+  ADMIN
+}
+
+enum EstadoArchivo {
+  EN_COLA
+  PROCESANDO
+  LISTO
+  ERROR
+}
+
+model Usuario {
+  id             String    @id @default(uuid()) @db.Uuid
+  nombre         String    @db.VarChar(80)
+  correo         String    @unique @db.VarChar(120)
+  contrasenaHash String    @map("contrasena_hash")
+  rol            Rol       @default(USUARIO)
+  cuotaBytes     Int       @default(1073741824) @map("cuota_bytes")
+  creadoEn       DateTime  @default(now()) @map("creado_en")
+  actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
+  carpetas       Carpeta[]
+  archivos       Archivo[]
+
+  @@map("usuario")
+}
+
+model Carpeta {
+  id             String    @id @default(uuid()) @db.Uuid
+  nombre         String    @db.VarChar(100)
+  propietarioId  String    @map("propietario_id") @db.Uuid
+  carpetaPadreId String?   @map("carpeta_padre_id") @db.Uuid
+  creadoEn       DateTime  @default(now()) @map("creado_en")
+  propietario    Usuario   @relation(fields: [propietarioId], references: [id], onDelete: Cascade)
+  carpetaPadre   Carpeta?  @relation("Subcarpetas", fields: [carpetaPadreId], references: [id], onDelete: Cascade)
+  subcarpetas    Carpeta[] @relation("Subcarpetas")
+  archivos       Archivo[]
+
+  @@index([propietarioId, carpetaPadreId])
+  @@map("carpeta")
+}
+
+model Archivo {
+  id               String        @id @default(uuid()) @db.Uuid
+  nombreOriginal   String        @map("nombre_original") @db.VarChar(255)
+  nombreAlmacenado String        @unique @map("nombre_almacenado") @db.VarChar(100)
+  tipoMime         String        @map("tipo_mime") @db.VarChar(120)
+  tamanoBytes      Int           @map("tamano_bytes")
+  estado           EstadoArchivo @default(LISTO)
+  propietarioId    String        @map("propietario_id") @db.Uuid
+  carpetaId        String?       @map("carpeta_id") @db.Uuid
+  creadoEn         DateTime      @default(now()) @map("creado_en")
+  actualizadoEn    DateTime      @updatedAt @map("actualizado_en")
+  propietario      Usuario       @relation(fields: [propietarioId], references: [id], onDelete: Cascade)
+  carpeta          Carpeta?      @relation(fields: [carpetaId], references: [id], onDelete: Cascade)
+
+  @@index([propietarioId, carpetaId])
+  @@map("archivo")
+}
