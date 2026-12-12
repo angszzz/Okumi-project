@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../db.js'
 import { ErrorHttp } from '../lib/errores.js'
+import { registrar } from '../lib/auditoria.js'
 import { calcularUso } from '../lib/uso.js'
 import { autenticar, firmarToken, usuarioActual } from '../middlewares/autenticar.js'
 
@@ -51,6 +52,7 @@ rutasAuth.post('/registro', async (req, res) => {
     select: datosPublicos,
   })
 
+  registrar(req, 'REGISTRO', { usuarioId: usuario.id })
   res.status(201).json({ token: firmarToken(usuario.id), usuario })
 })
 
@@ -59,7 +61,12 @@ rutasAuth.post('/login', async (req, res) => {
 
   const usuario = await prisma.usuario.findUnique({ where: { correo: datos.correo } })
   const contrasenaCorrecta = usuario && (await bcrypt.compare(datos.contrasena, usuario.contrasenaHash))
-  if (!usuario || !contrasenaCorrecta) throw new ErrorHttp(401, 'Correo o contraseña incorrectos')
+  if (!usuario || !contrasenaCorrecta) {
+    registrar(req, 'INICIO_SESION_FALLIDO', { usuarioId: usuario?.id ?? null, detalle: datos.correo })
+    throw new ErrorHttp(401, 'Correo o contraseña incorrectos')
+  }
+
+  registrar(req, 'INICIO_SESION', { usuarioId: usuario.id })
 
   res.json({
     token: firmarToken(usuario.id),

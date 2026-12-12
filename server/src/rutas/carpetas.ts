@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '../db.js'
 import type { Prisma } from '../generated/prisma/client.js'
 import { borrarDeDisco } from '../lib/almacenamiento.js'
+import { registrar } from '../lib/auditoria.js'
 import { noEncontrado } from '../lib/errores.js'
 import { archivosEnDisco } from '../lib/procesamiento.js'
 import { esquemaId, esquemaNombre } from '../lib/nombres.js'
@@ -39,6 +40,7 @@ const formatoCarpeta = (carpeta: { id: string; nombre: string; carpetaPadreId: s
 const esquemaExplorar = z.object({
   carpetaId: esquemaId.optional(),
   q: z.string().trim().max(100).optional(),
+  etiqueta: z.string().trim().toLowerCase().max(30).optional(),
   tipo: z.enum(['imagen', 'documento', 'audio', 'video', 'otro']).optional(),
 })
 
@@ -53,11 +55,29 @@ const filtroTipo: Record<'imagen' | 'documento' | 'audio' | 'video' | 'otro', Pr
   otro: { in: ['application/zip'] },
 }
 
+rutasCarpetas.get('/todas', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const carpetas = await prisma.carpeta.findMany({
+    where: { propietarioId: usuario.id },
+    select: { id: true, nombre: true, carpetaPadreId: true },
+  })
+  const porId = new Map(carpetas.map((carpeta) => [carpeta.id, carpeta]))
+  const rutaDe = (carpeta: (typeof carpetas)[number]): string => {
+    const padre = carpeta.carpetaPadreId ? porId.get(carpeta.carpetaPadreId) : undefined
+    return padre ? `${rutaDe(padre)} / ${carpeta.nombre}` : carpeta.nombre
+  }
+  res.json(
+    carpetas
+      .map((carpeta) => ({ id: carpeta.id, ruta: rutaDe(carpeta) }))
+      .sort((a, b) => a.ruta.localeCompare(b.ruta, 'es')),
+  )
+})
+
 rutasCarpetas.get('/explorar', async (req, res) => {
   const usuario = usuarioActual(req)
-  const { carpetaId, q, tipo } = esquemaExplorar.parse(req.query)
+  const { carpetaId, q, tipo, etiqueta } = esquemaExplorar.parse(req.query)
 
-  if (q || tipo) {
+  if (q || tipo || etiqueta) {
     const archivos = await prisma.archivo.findMany({
       where: {
         propietarioId: usuario.id,
@@ -70,6 +90,7 @@ rutasCarpetas.get('/explorar', async (req, res) => {
             }
           : {}),
         ...(tipo ? { tipoMime: filtroTipo[tipo] } : {}),
+        ...(etiqueta ? { etiquetas: { has: etiqueta } } : {}),
       },
       orderBy: { creadoEn: 'desc' },
       take: 200,
@@ -114,6 +135,7 @@ rutasCarpetas.post('/', async (req, res) => {
   const carpeta = await prisma.carpeta.create({
     data: { nombre: datos.nombre, propietarioId: usuario.id, carpetaPadreId: datos.carpetaPadreId ?? null },
   })
+  registrar(req, 'CREAR_CARPETA', { detalle: carpeta.nombre })
   res.status(201).json(formatoCarpeta(carpeta))
 })
 
@@ -122,15 +144,16 @@ rutasCarpetas.patch('/:id', async (req, res) => {
   const id = esquemaId.parse(req.params.id)
   const { nombre } = z.object({ nombre: esquemaNombre(100) }).parse(req.body)
 
-  await obtenerCarpetaPropia(id, usuario.id)
+  const anterior = await obtenerCarpetaPropia(id, usuario.id)
   const carpeta = await prisma.carpeta.update({ where: { id }, data: { nombre } })
+  registrar(req, 'RENOMBRAR_CARPETA', { detalle: `${anterior.nombre} → ${nombre}` })
   res.json(formatoCarpeta(carpeta))
 })
 
 rutasCarpetas.delete('/:id', async (req, res) => {
   const usuario = usuarioActual(req)
   const id = esquemaId.parse(req.params.id)
-  await obtenerCarpetaPropia(id, usuario.id)
+  const carpeta = await obtenerCarpetaPropia(id, usuario.id)
 
   const idsCarpetas = [id]
   for (let i = 0; i < idsCarpetas.length; i++) {
@@ -148,6 +171,7 @@ rutasCarpetas.delete('/:id', async (req, res) => {
 
   await prisma.carpeta.delete({ where: { id } })
   await borrarDeDisco(archivos.flatMap(archivosEnDisco))
+  registrar(req, 'ELIMINAR_CARPETA', { detalle: `${carpeta.nombre} (${archivos.length} archivos)` })
 
   res.json({ eliminadas: idsCarpetas.length, archivosEliminados: archivos.length })
 })

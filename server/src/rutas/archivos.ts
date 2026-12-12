@@ -10,6 +10,7 @@ import { obtenerArchivoAccesible, obtenerArchivoPropio, tiposConVista, verificar
 import { borrarDeDisco, guardarEnDisco, rutaEnDisco } from '../lib/almacenamiento.js'
 import { ErrorHttp, noEncontrado } from '../lib/errores.js'
 import { esquemaId, esquemaNombre, limpiarNombreArchivo } from '../lib/nombres.js'
+import { registrar } from '../lib/auditoria.js'
 import { encolarProcesamiento } from '../lib/cola.js'
 import { archivosEnDisco, necesitaProceso } from '../lib/procesamiento.js'
 import { detectarTipoReal } from '../lib/tipos-archivo.js'
@@ -35,6 +36,7 @@ export const formatoArchivo = (archivo: Omit<Archivo, 'textoExtraido'>) => ({
   tieneMiniatura: archivo.miniatura !== null,
   tamanoOptimizado: archivo.tamanoOptimizado,
   tieneTexto: archivo.tipoMime === 'application/pdf' && archivo.estado === 'LISTO',
+  etiquetas: archivo.etiquetas,
   carpetaId: archivo.carpetaId,
   creadoEn: archivo.creadoEn,
   actualizadoEn: archivo.actualizadoEn,
@@ -74,6 +76,7 @@ rutasArchivos.post('/', recibirArchivo.single('archivo'), async (req, res) => {
         carpetaId: carpetaId ?? null,
       },
     })
+    registrar(req, 'SUBIR', { archivoId: archivo.id, detalle: nombreOriginal })
     if (necesitaProceso(tipoMime)) {
       await encolarProcesamiento(archivo.id).catch((error: Error) => console.error('No se pudo encolar:', error.message))
     }
@@ -82,6 +85,17 @@ rutasArchivos.post('/', recibirArchivo.single('archivo'), async (req, res) => {
     await borrarDeDisco([nombreAlmacenado])
     throw error
   }
+})
+
+rutasArchivos.get('/etiquetas', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const filas = await prisma.$queryRaw<{ etiqueta: string; total: bigint }[]>`
+    SELECT etiqueta, COUNT(*) AS total
+    FROM archivo, unnest(etiquetas) AS etiqueta
+    WHERE propietario_id = ${usuario.id}::uuid
+    GROUP BY etiqueta
+    ORDER BY etiqueta`
+  res.json(filas.map((fila) => ({ nombre: fila.etiqueta, total: Number(fila.total) })))
 })
 
 rutasArchivos.get('/:id', async (req, res) => {
@@ -94,6 +108,7 @@ rutasArchivos.get('/:id/descarga', async (req, res) => {
   const usuario = usuarioActual(req)
   const archivo = await obtenerArchivoAccesible(esquemaId.parse(req.params.id), usuario.id)
   await verificarEnDisco(archivo.nombreAlmacenado)
+  registrar(req, 'DESCARGAR', { archivoId: archivo.id, detalle: archivo.nombreOriginal })
   res.download(rutaEnDisco(archivo.nombreAlmacenado), archivo.nombreOriginal, {
     headers: { 'Content-Type': archivo.tipoMime, 'X-Content-Type-Options': 'nosniff' },
   })
@@ -127,6 +142,7 @@ rutasArchivos.patch('/:id', async (req, res) => {
     : nombre
 
   const archivo = await prisma.archivo.update({ where: { id }, data: { nombreOriginal: nombreFinal.slice(0, 255) } })
+  registrar(req, 'RENOMBRAR', { archivoId: id, detalle: `${actual.nombreOriginal} → ${archivo.nombreOriginal}` })
   res.json(formatoArchivo(archivo))
 })
 
@@ -136,6 +152,7 @@ rutasArchivos.delete('/:id', async (req, res) => {
 
   await prisma.archivo.delete({ where: { id: archivo.id } })
   await borrarDeDisco(archivosEnDisco(archivo))
+  registrar(req, 'ELIMINAR', { archivoId: archivo.id, detalle: archivo.nombreOriginal })
 
   res.status(204).end()
 })
@@ -229,6 +246,7 @@ rutasArchivos.post('/:id/compartir', async (req, res) => {
   if (existente) throw new ErrorHttp(409, 'Ya compartiste este archivo con esa persona')
 
   await prisma.compartido.create({ data: { archivoId: archivo.id, usuarioId: destinatario.id } })
+  registrar(req, 'COMPARTIR', { archivoId: archivo.id, detalle: `${archivo.nombreOriginal} con ${correo}` })
   res.status(201).json(await listarAcceso(archivo.id))
 })
 
@@ -237,7 +255,8 @@ rutasArchivos.delete('/:id/compartir/:usuarioId', async (req, res) => {
   const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
   const usuarioId = esquemaId.parse(req.params.usuarioId)
 
-  await prisma.compartido.deleteMany({ where: { archivoId: archivo.id, usuarioId } })
+  const { count } = await prisma.compartido.deleteMany({ where: { archivoId: archivo.id, usuarioId } })
+  if (count > 0) registrar(req, 'DEJAR_DE_COMPARTIR', { archivoId: archivo.id, detalle: archivo.nombreOriginal })
   res.json(await listarAcceso(archivo.id))
 })
 
@@ -262,6 +281,7 @@ rutasArchivos.post('/:id/enlaces', async (req, res) => {
       expiraEn: new Date(Date.now() + duracionHoras * 60 * 60 * 1000),
     },
   })
+  registrar(req, 'CREAR_ENLACE', { archivoId: archivo.id, detalle: `${archivo.nombreOriginal} (${duracionHoras} h)` })
   res.status(201).json(await listarAcceso(archivo.id))
 })
 
@@ -272,5 +292,60 @@ rutasArchivos.delete('/:id/enlaces/:enlaceId', async (req, res) => {
 
   const { count } = await prisma.enlace.deleteMany({ where: { id: enlaceId, archivoId: archivo.id } })
   if (count === 0) throw noEncontrado('El enlace')
+  registrar(req, 'ELIMINAR_ENLACE', { archivoId: archivo.id, detalle: archivo.nombreOriginal })
   res.json(await listarAcceso(archivo.id))
+})
+
+rutasArchivos.patch('/:id/mover', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
+  const { carpetaId } = z.object({ carpetaId: esquemaId.nullable() }).parse(req.body)
+
+  const destino = carpetaId ? await obtenerCarpetaPropia(carpetaId, usuario.id) : null
+  const actualizado = await prisma.archivo.update({ where: { id: archivo.id }, data: { carpetaId } })
+  registrar(req, 'MOVER', { archivoId: archivo.id, detalle: `${archivo.nombreOriginal} → ${destino?.nombre ?? 'Mis archivos'}` })
+  res.json(formatoArchivo(actualizado))
+})
+
+const esquemaEtiquetas = z.object({
+  etiquetas: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .min(1, 'Una etiqueta no puede estar vacía')
+        .max(30, 'Cada etiqueta puede tener máximo 30 caracteres')
+        .regex(/^[\p{L}\p{N} _-]+$/u, 'Las etiquetas solo pueden tener letras, números, espacios, guiones y guiones bajos'),
+    )
+    .max(10, 'Máximo 10 etiquetas por archivo'),
+})
+
+rutasArchivos.put('/:id/etiquetas', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
+  const etiquetas = [...new Set(esquemaEtiquetas.parse(req.body).etiquetas)]
+
+  const actualizado = await prisma.archivo.update({ where: { id: archivo.id }, data: { etiquetas } })
+  registrar(req, 'ETIQUETAR', { archivoId: archivo.id, detalle: `${archivo.nombreOriginal}: ${etiquetas.join(', ') || 'sin etiquetas'}` })
+  res.json(formatoArchivo(actualizado))
+})
+
+rutasArchivos.get('/:id/historial', async (req, res) => {
+  const usuario = usuarioActual(req)
+  const archivo = await obtenerArchivoPropio(esquemaId.parse(req.params.id), usuario.id)
+  const descargas = await prisma.auditoria.findMany({
+    where: { archivoId: archivo.id, accion: { in: ['DESCARGAR', 'DESCARGA_PUBLICA'] } },
+    include: { usuario: { select: { nombre: true, correo: true } } },
+    orderBy: { creadoEn: 'desc' },
+    take: 50,
+  })
+  res.json(
+    descargas.map((registro) => ({
+      id: registro.id,
+      fecha: registro.creadoEn,
+      publica: registro.accion === 'DESCARGA_PUBLICA',
+      usuario: registro.usuario,
+    })),
+  )
 })

@@ -32,6 +32,7 @@ model Usuario {
   archivos       Archivo[]
   compartidos    Compartido[]
   enlaces        Enlace[]
+  auditorias     Auditoria[]
 
   @@map("usuario")
 }
@@ -63,6 +64,7 @@ model Archivo {
   optimizada       String?       @db.VarChar(100)
   tamanoOptimizado Int?          @map("tamano_optimizado_bytes")
   textoExtraido    String?       @map("texto_extraido")
+  etiquetas        String[]      @default([])
   propietarioId    String        @map("propietario_id") @db.Uuid
   carpetaId        String?       @map("carpeta_id") @db.Uuid
   creadoEn         DateTime      @default(now()) @map("creado_en")
@@ -102,4 +104,20 @@ model Enlace {
 
   @@index([archivoId])
   @@map("enlace")
+}
+
+model Auditoria {
+  id        String   @id @default(uuid()) @db.Uuid
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  accion    String   @db.VarChar(40)
+  archivoId String?  @map("archivo_id") @db.Uuid
+  detalle   String?  @db.VarChar(255)
+  ip        String?  @db.VarChar(45)
+  creadoEn  DateTime @default(now()) @map("creado_en")
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId])
+  @@index([archivoId])
+  @@index([creadoEn])
+  @@map("auditoria")
 }

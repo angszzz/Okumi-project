@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '../db.js'
 import { tiposConVista, verificarEnDisco } from '../lib/acceso.js'
 import { rutaEnDisco } from '../lib/almacenamiento.js'
+import { registrar } from '../lib/auditoria.js'
 import { ErrorHttp } from '../lib/errores.js'
 
 export const rutasPublico = Router()
@@ -36,6 +37,7 @@ rutasPublico.get('/:token/descarga', async (req, res) => {
   const enlace = await obtenerEnlaceVigente(req.params.token)
   await verificarEnDisco(enlace.archivo.nombreAlmacenado)
   await prisma.enlace.update({ where: { id: enlace.id }, data: { descargas: { increment: 1 } } })
+  registrar(req, 'DESCARGA_PUBLICA', { usuarioId: null, archivoId: enlace.archivoId, detalle: enlace.archivo.nombreOriginal })
 
   res.download(rutaEnDisco(enlace.archivo.nombreAlmacenado), enlace.archivo.nombreOriginal, {
     headers: { 'Content-Type': enlace.archivo.tipoMime, 'X-Content-Type-Options': 'nosniff' },
