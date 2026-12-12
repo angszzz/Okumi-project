@@ -1,10 +1,29 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
-import App from './App.tsx'
+import { RutaInvitado, RutaProtegida } from './componentes/RutaProtegida'
+import { ProveedorAuth } from './contexto/AuthContext'
+import { Explorador } from './paginas/Explorador'
+import { Login } from './paginas/Login'
+import { Registro } from './paginas/Registro'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <BrowserRouter>
+      <ProveedorAuth>
+        <Routes>
+          <Route element={<RutaInvitado />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/registro" element={<Registro />} />
+          </Route>
+          <Route element={<RutaProtegida />}>
+            <Route path="/" element={<Explorador />} />
+            <Route path="/carpeta/:carpetaId" element={<Explorador />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ProveedorAuth>
+    </BrowserRouter>
   </StrictMode>,
 )
