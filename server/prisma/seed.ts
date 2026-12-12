@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { prisma } from '../src/db.js'
 import { guardarEnDisco, prepararCarpetaSubidas } from '../src/lib/almacenamiento.js'
@@ -17,11 +18,19 @@ trailer << /Root 1 0 R >>
 %%EOF
 `
 
-async function crearArchivo(propietarioId: string, carpetaId: string | null, nombre: string, tipoMime: string, contenido: Buffer) {
+async function crearArchivo(
+  propietarioId: string,
+  carpetaId: string | null,
+  nombre: string,
+  tipoMime: string,
+  contenido: Buffer,
+  etiquetas: string[] = [],
+) {
   const nombreAlmacenado = await guardarEnDisco(contenido)
   const necesitaProceso = tipoMime.startsWith('image/') || tipoMime === 'application/pdf'
-  await prisma.archivo.create({
+  return prisma.archivo.create({
     data: {
+      etiquetas,
       nombreOriginal: nombre,
       nombreAlmacenado,
       tipoMime,
@@ -44,7 +53,7 @@ async function main() {
 
   const contrasenaHash = await bcrypt.hash('Demo1234', 10)
 
-  await prisma.usuario.create({
+  const admin = await prisma.usuario.create({
     data: { nombre: 'Administrador', correo: 'admin@okumi.test', contrasenaHash, rol: 'ADMIN' },
   })
 
@@ -59,16 +68,34 @@ async function main() {
   const fotos = await prisma.carpeta.create({ data: { nombre: 'Fotos', propietarioId: demo.id } })
 
   await crearArchivo(demo.id, null, 'notas.txt', 'text/plain',
-    Buffer.from('Pendientes de Okumi:\n- Enlaces con expiración\n- Procesamiento en segundo plano\n'))
-  await crearArchivo(demo.id, web.id, 'reporte-avance.pdf', 'application/pdf', Buffer.from(pdfMinimo))
-  await crearArchivo(demo.id, web.id, 'requisitos.md', 'text/markdown',
-    Buffer.from('# Requisitos\n\n1. Cuentas y roles\n2. Gestión de archivos\n'))
-  await crearArchivo(demo.id, fotos.id, 'cielo.png', 'image/png', Buffer.from(imagenAzul, 'base64'))
-  await crearArchivo(demo.id, fotos.id, 'atardecer.png', 'image/png', Buffer.from(imagenMorada, 'base64'))
+    Buffer.from('Pendientes de Okumi:\n- Subida reanudable\n- Almacenamiento compatible con S3\n'), ['pendientes'])
+  const reporte = await crearArchivo(demo.id, web.id, 'reporte-avance.pdf', 'application/pdf', Buffer.from(pdfMinimo), ['escuela', 'entrega'])
+  const requisitos = await crearArchivo(demo.id, web.id, 'requisitos.md', 'text/markdown',
+    Buffer.from('# Requisitos\n\n1. Cuentas y roles\n2. Gestión de archivos\n3. Permisos y enlaces\n'), ['escuela'])
+  await crearArchivo(demo.id, fotos.id, 'cielo.png', 'image/png', Buffer.from(imagenAzul, 'base64'), ['paisaje'])
+  await crearArchivo(demo.id, fotos.id, 'atardecer.png', 'image/png', Buffer.from(imagenMorada, 'base64'), ['paisaje'])
+
+  await prisma.compartido.create({ data: { archivoId: requisitos.id, usuarioId: admin.id } })
+  await prisma.enlace.create({
+    data: {
+      token: crypto.randomBytes(24).toString('base64url'),
+      archivoId: reporte.id,
+      creadoPorId: demo.id,
+      expiraEn: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  })
+  await prisma.auditoria.createMany({
+    data: [
+      { usuarioId: demo.id, accion: 'REGISTRO' },
+      { usuarioId: demo.id, accion: 'COMPARTIR', archivoId: requisitos.id, detalle: 'requisitos.md con admin@okumi.test' },
+      { usuarioId: demo.id, accion: 'CREAR_ENLACE', archivoId: reporte.id, detalle: 'reporte-avance.pdf (168 h)' },
+    ],
+  })
 
   console.log('Datos de prueba creados.')
   console.log('  demo@okumi.test / Demo1234')
   console.log('  admin@okumi.test / Demo1234')
+  console.log('Las imágenes y el PDF se procesan al iniciar el servidor.')
 }
 
 main()
