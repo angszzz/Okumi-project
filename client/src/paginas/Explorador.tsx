@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { DialogoConfirmar, DialogoNombre } from '../componentes/Dialogo'
-import { Logo } from '../componentes/Logo'
+import { Encabezado } from '../componentes/Encabezado'
 import { Miniatura } from '../componentes/explorador/Miniatura'
 import { PanelSubidas } from '../componentes/explorador/PanelSubidas'
 import type { Subida } from '../componentes/explorador/PanelSubidas'
+import { DialogoCompartir } from '../componentes/explorador/DialogoCompartir'
 import { VistaPrevia } from '../componentes/explorador/VistaPrevia'
 import {
-  IconoBasura, IconoBuscar, IconoCarpeta, IconoCasa, IconoDescargar, IconoFlecha, IconoLapiz, IconoMas, IconoSalir, IconoSubir,
+  IconoBasura, IconoBuscar, IconoCarpeta, IconoCasa, IconoCompartir, IconoDescargar, IconoFlecha, IconoLapiz, IconoMas, IconoSubir,
 } from '../componentes/Iconos'
 import { useAuth } from '../contexto/AuthContext'
 import { descargarArchivo, solicitar, subirArchivo } from '../lib/api'
@@ -22,6 +23,7 @@ type Accion =
   | { tipo: 'eliminar-carpeta'; carpeta: Carpeta }
   | { tipo: 'eliminar-archivo'; archivo: Archivo }
   | { tipo: 'vista'; archivo: Archivo }
+  | { tipo: 'compartir'; archivo: Archivo }
 
 type Aviso = { tipo: 'exito' | 'error'; texto: string }
 
@@ -37,7 +39,7 @@ const filtrosTipo = [
 export function Explorador() {
   const { carpetaId = null } = useParams()
   const navegar = useNavigate()
-  const { usuario, uso, cerrarSesion, refrescarUso } = useAuth()
+  const { refrescarUso } = useAuth()
 
   const [contenido, setContenido] = useState<ContenidoCarpeta | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -137,7 +139,6 @@ export function Explorador() {
 
   const enBusqueda = Boolean(busquedaAplicada || filtroTipo)
   const vacio = contenido && contenido.subcarpetas.length === 0 && contenido.archivos.length === 0
-  const porcentajeUso = uso ? Math.min(100, (uso.usadoBytes / uso.cuotaBytes) * 100) : 0
 
   return (
     <div
@@ -154,31 +155,7 @@ export function Explorador() {
       onDragOver={(evento) => evento.preventDefault()}
       onDrop={alSoltar}
     >
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" onClick={limpiarBusqueda}><Logo /></Link>
-          <div className="flex items-center gap-3 sm:gap-5">
-            {uso && (
-              <div className="hidden w-56 sm:block" title={`${formatearBytes(uso.usadoBytes)} de ${formatearBytes(uso.cuotaBytes)}`}>
-                <div className="flex justify-between gap-3 text-xs whitespace-nowrap text-slate-400">
-                  <span>Almacenamiento</span>
-                  <span>{formatearBytes(uso.usadoBytes)} / {formatearBytes(uso.cuotaBytes)}</span>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
-                  <div className={`h-full ${porcentajeUso > 90 ? 'bg-red-500' : 'bg-sky-500'}`} style={{ width: `${Math.max(porcentajeUso, 1)}%` }} />
-                </div>
-              </div>
-            )}
-            <div className="hidden text-right md:block">
-              <p className="text-sm font-medium">{usuario?.nombre}</p>
-              <p className="text-xs text-slate-400">{usuario?.correo}</p>
-            </div>
-            <button onClick={cerrarSesion} className="boton-icono" title="Cerrar sesión" aria-label="Cerrar sesión">
-              <IconoSalir className="size-5" />
-            </button>
-          </div>
-        </div>
-      </header>
+      <Encabezado alIrInicio={limpiarBusqueda} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -248,7 +225,7 @@ export function Explorador() {
         </nav>
 
         <section className="mt-4 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50">
-          <div className="hidden grid-cols-[1fr_7rem_8rem_7.5rem] gap-4 border-b border-slate-800 px-4 py-2.5 text-xs font-medium tracking-wide text-slate-500 uppercase md:grid">
+          <div className="hidden grid-cols-[1fr_7rem_8rem_10rem] gap-4 border-b border-slate-800 px-4 py-2.5 text-xs font-medium tracking-wide text-slate-500 uppercase md:grid">
             <span>Nombre</span><span>Tamaño</span><span>Modificado</span><span className="text-right">Acciones</span>
           </div>
 
@@ -277,7 +254,7 @@ export function Explorador() {
           {!errorCarga && contenido && (
             <ul className={`divide-y divide-slate-800 transition-opacity ${cargando ? 'opacity-60' : ''}`}>
               {contenido.subcarpetas.map((carpeta) => (
-                <li key={carpeta.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_7.5rem]">
+                <li key={carpeta.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_10rem]">
                   <button onClick={() => navegar(`/carpeta/${carpeta.id}`)} className="flex min-w-0 items-center gap-3 text-left">
                     <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-sky-500/15 text-sky-300">
                       <IconoCarpeta className="size-5" />
@@ -295,7 +272,7 @@ export function Explorador() {
                 </li>
               ))}
               {contenido.archivos.map((archivo) => (
-                <li key={archivo.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_7.5rem]">
+                <li key={archivo.id} className="group grid grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 hover:bg-slate-800/40 md:grid-cols-[1fr_7rem_8rem_10rem]">
                   <button onClick={() => abrirArchivo(archivo)} className="flex min-w-0 items-center gap-3 text-left">
                     <Miniatura archivo={archivo} />
                     <span className="min-w-0">
@@ -310,6 +287,8 @@ export function Explorador() {
                   <div className="flex justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
                     <button className="boton-icono" title="Descargar" aria-label={`Descargar ${archivo.nombre}`}
                       onClick={() => descargarArchivo(archivo).catch((e: Error) => avisar('error', e.message))}><IconoDescargar className="size-4" /></button>
+                    <button className="boton-icono" title="Compartir" aria-label={`Compartir ${archivo.nombre}`}
+                      onClick={() => setAccion({ tipo: 'compartir', archivo })}><IconoCompartir className="size-4" /></button>
                     <button className="boton-icono" title="Renombrar" aria-label={`Renombrar ${archivo.nombre}`}
                       onClick={() => setAccion({ tipo: 'renombrar-archivo', archivo })}><IconoLapiz className="size-4" /></button>
                     <button className="boton-icono hover:text-red-400" title="Eliminar" aria-label={`Eliminar ${archivo.nombre}`}
@@ -413,6 +392,7 @@ export function Explorador() {
       )}
 
       {accion?.tipo === 'vista' && <VistaPrevia archivo={accion.archivo} alCerrar={() => setAccion(null)} />}
+      {accion?.tipo === 'compartir' && <DialogoCompartir archivo={accion.archivo} alCerrar={() => setAccion(null)} />}
     </div>
   )
 }

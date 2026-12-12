@@ -40,3 +40,12 @@ export function validarNombre(nombre: string, maximo: number) {
   if (limpio === '.' || limpio === '..') return 'Nombre no válido'
   return null
 }
+
+export function tiempoRestante(fecha: string) {
+  const milisegundos = new Date(fecha).getTime() - Date.now()
+  if (milisegundos <= 0) return 'Expirado'
+  const horas = milisegundos / 3_600_000
+  if (horas >= 36) return `Expira en ${Math.round(horas / 24)} días`
+  if (horas >= 1) return `Expira en ${Math.round(horas)} h`
+  return `Expira en ${Math.max(1, Math.round(milisegundos / 60_000))} min`
+}

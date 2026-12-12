@@ -4,6 +4,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
 import { RutaInvitado, RutaProtegida } from './componentes/RutaProtegida'
 import { ProveedorAuth } from './contexto/AuthContext'
+import { Compartidos } from './paginas/Compartidos'
+import { EnlacePublico } from './paginas/EnlacePublico'
 import { Explorador } from './paginas/Explorador'
 import { Login } from './paginas/Login'
 import { Registro } from './paginas/Registro'
@@ -20,7 +22,9 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<RutaProtegida />}>
             <Route path="/" element={<Explorador />} />
             <Route path="/carpeta/:carpetaId" element={<Explorador />} />
+            <Route path="/compartidos" element={<Compartidos />} />
           </Route>
+          <Route path="/e/:token" element={<EnlacePublico />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </ProveedorAuth>

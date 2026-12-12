@@ -127,3 +127,18 @@ export async function descargarArchivo(archivo: Archivo) {
   enlace.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export type PersonaConAcceso = { id: string; nombre: string; correo: string; compartidoEn: string }
+export type EnlaceCompartido = { id: string; token: string; expiraEn: string; descargas: number; creadoEn: string; vigente: boolean }
+export type AccesoArchivo = { personas: PersonaConAcceso[]; enlaces: EnlaceCompartido[] }
+export type ArchivoCompartido = Archivo & { propietario: { nombre: string; correo: string }; compartidoEn: string }
+export type ArchivoPublico = {
+  nombre: string
+  tipoMime: string
+  tamanoBytes: number
+  propietario: string
+  expiraEn: string
+  tieneVista: boolean
+}
+
+export const urlEnlacePublico = (token: string) => `${window.location.origin}/e/${token}`

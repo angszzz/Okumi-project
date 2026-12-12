@@ -28,3 +28,7 @@ export const IconoCerrar = (p: PropsIcono) => <Base {...p}><path d="M6 6l12 12M1
 export const IconoSalir = (p: PropsIcono) => <Base {...p}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" /></Base>
 export const IconoFlecha = (p: PropsIcono) => <Base {...p}><path d="m9 6 6 6-6 6" /></Base>
 export const IconoCasa = (p: PropsIcono) => <Base {...p}><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1Z" /></Base>
+export const IconoCompartir = (p: PropsIcono) => <Base {...p}><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4" /></Base>
+export const IconoEnlace = (p: PropsIcono) => <Base {...p}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></Base>
+export const IconoCopiar = (p: PropsIcono) => <Base {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></Base>
+export const IconoUsuarios = (p: PropsIcono) => <Base {...p}><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6" /></Base>
